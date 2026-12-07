@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Real exported Windows event logs (contain usernames, hostnames, IPs)
+my_*.xml
+*.evtx
