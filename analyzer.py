@@ -43,6 +43,18 @@ def parse_events(path):
     events.sort(key=lambda e: e["time"])
     return events
 
+IGNORED_IPS = {"", "-", "::1", "127.0.0.1"}
+
+
+def find_brute_force(events, threshold):
+    """Return {ip: [(time, user), ...]} for IPs with >= threshold failed logons (4625)."""
+    failures = defaultdict(list)
+    for e in events:
+        if e["id"] == "4625":
+            ip = e["fields"].get("IpAddress", "")
+            if ip not in IGNORED_IPS:
+                failures[ip].append((e["time"], e["fields"].get("TargetUserName", "?")))
+    return {ip: f for ip, f in failures.items() if len(f) >= threshold}
 
 if __name__ == "__main__":
     events = parse_events("sample_events.xml")
