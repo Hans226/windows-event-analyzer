@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Windows Security event analyzer - detects suspicious activity in exported event XML."""
+import argparse
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
@@ -87,6 +88,40 @@ def find_suspicious_changes(events):
                              f"Security audit log cleared by {f.get('SubjectUserName')}"))
     return findings
 
+def main():
+    parser = argparse.ArgumentParser(description="Analyze exported Windows Security events.")
+    parser.add_argument("xmlfile", help="path to exported events (XML)")
+    parser.add_argument("-t", "--threshold", type=int, default=5,
+                        help="failed logons to flag an IP (default: 5)")
+    args = parser.parse_args()
+
+    events = parse_events(args.xmlfile)
+    findings = []
+
+    brute_force = find_brute_force(events, args.threshold)
+    for ip, failures in brute_force.items():
+        users = ", ".join(sorted({user for _, user in failures}))
+        findings.append((failures[0][0], "MEDIUM",
+                         f"Brute force: {len(failures)} failed logons from {ip} (users tried: {users})"))
+
+    for e in find_success_after_failures(events, brute_force):
+        f = e["fields"]
+        findings.append((e["time"], "HIGH",
+                         f"Successful logon (type {f.get('LogonType', '?')}) for '{f.get('TargetUserName')}' "
+                         f"from {f.get('IpAddress')} after failed attempts - possible compromise"))
+
+    findings += find_suspicious_changes(events)
+    findings.sort(key=lambda x: x[0])
+
+    counts = ", ".join(f"{k}: {v}" for k, v in Counter(e["id"] for e in events).most_common())
+    print("=== Windows Security log analysis ===")
+    print(f"Events parsed: {len(events)} ({counts})")
+    print(f"\nFindings ({len(findings)}):")
+    if not findings:
+        print("  none")
+    for time, severity, text in findings:
+        print(f"  {time:%H:%M:%S}  {severity:<6} {text}")
+
+
 if __name__ == "__main__":
-    events = parse_events("sample_events.xml")
-    print(len(events), dict(Counter(e["id"] for e in events).most_common()))
+    main()
