@@ -56,6 +56,17 @@ def find_brute_force(events, threshold):
                 failures[ip].append((e["time"], e["fields"].get("TargetUserName", "?")))
     return {ip: f for ip, f in failures.items() if len(f) >= threshold}
 
+def find_success_after_failures(events, brute_force):
+    """Successful logons (4624) from a brute-forcing IP that happened after its first failure."""
+    hits = []
+    for e in events:
+        if e["id"] != "4624":
+            continue
+        ip = e["fields"].get("IpAddress", "")
+        if ip in brute_force and e["time"] > brute_force[ip][0][0]:
+            hits.append(e)
+    return hits
+
 if __name__ == "__main__":
     events = parse_events("sample_events.xml")
     print(len(events), dict(Counter(e["id"] for e in events).most_common()))
