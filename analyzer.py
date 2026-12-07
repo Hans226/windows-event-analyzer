@@ -67,6 +67,26 @@ def find_success_after_failures(events, brute_force):
             hits.append(e)
     return hits
 
+PRIVILEGED_GROUPS = {"administrators", "domain admins", "enterprise admins", "schema admins"}
+GROUP_ADD_IDS = {"4728", "4732", "4756"}
+
+
+def find_suspicious_changes(events):
+    """Return (time, severity, description) for account creation, privilege changes and log clearing."""
+    findings = []
+    for e in events:
+        f = e["fields"]
+        if e["id"] == "4720":
+            findings.append((e["time"], "MEDIUM",
+                             f"User account created: {f.get('TargetUserName')} by {f.get('SubjectUserName')}"))
+        elif e["id"] in GROUP_ADD_IDS and f.get("TargetUserName", "").lower() in PRIVILEGED_GROUPS:
+            findings.append((e["time"], "HIGH",
+                             f"Member {f.get('MemberSid')} added to {f.get('TargetUserName')} by {f.get('SubjectUserName')}"))
+        elif e["id"] == "1102":
+            findings.append((e["time"], "HIGH",
+                             f"Security audit log cleared by {f.get('SubjectUserName')}"))
+    return findings
+
 if __name__ == "__main__":
     events = parse_events("sample_events.xml")
     print(len(events), dict(Counter(e["id"] for e in events).most_common()))
