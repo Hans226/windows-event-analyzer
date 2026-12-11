@@ -47,15 +47,27 @@ def parse_events(path):
 IGNORED_IPS = {"", "-", "::1", "127.0.0.1"}
 
 
-def find_brute_force(events, threshold):
-    """Return {ip: [(time, user), ...]} for IPs with >= threshold failed logons (4625)."""
+def find_brute_force(events, threshold, window_seconds=60):
+    """IPs with >= threshold failed logons (4625) inside one time window."""
     failures = defaultdict(list)
     for e in events:
         if e["id"] == "4625":
             ip = e["fields"].get("IpAddress", "")
             if ip not in IGNORED_IPS:
                 failures[ip].append((e["time"], e["fields"].get("TargetUserName", "?")))
-    return {ip: f for ip, f in failures.items() if len(f) >= threshold}
+
+    window = timedelta(seconds=window_seconds)
+    result = {}
+    for ip, items in failures.items():
+        items.sort()
+        start = 0
+        for end in range(len(items)):
+            while items[end][0] - items[start][0] > window:
+                start += 1
+            if end - start + 1 >= threshold:
+                result[ip] = items[start:end + 1]
+                break
+    return result
 
 def find_success_after_failures(events, brute_force):
     """Successful logons (4624) from a brute-forcing IP that happened after its first failure."""
@@ -122,6 +134,10 @@ def main():
     for time, severity, text in findings:
         print(f"  {time:%H:%M:%S}  {severity:<6} {text}")
 
+    parser.add_argument("-w", "--window", type=int, default=60,
+                        help="time window in seconds (default: 60)")
+    ...
+    brute_force = find_brute_force(events, args.threshold, args.window)
 
 if __name__ == "__main__":
     main()
